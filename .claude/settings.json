@@ -1,0 +1,12 @@
+{
+	"permissions": {
+		"deny": [
+			"Read(**/dist/**)",
+			"Read(**/.next/**)",
+			"Read(**/.next-dev/**)",
+			"Read(**/.content-collections/**)",
+			"Read(.conductor/**)",
+			"Read(.turbo/**)"
+		]
+	}
+}

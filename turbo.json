@@ -1,0 +1,43 @@
+{
+	"$schema": "https://turbo.build/schema.json",
+	"remoteCache": {
+		"teamSlug": "ducktors",
+		"apiUrl": "https://do-trrc.ducktors.dev"
+	},
+	"dangerouslyDisablePackageManagerCheck": true,
+	"globalDependencies": [
+		".npmrc",
+		".tool-versions",
+		"turbo.json",
+		"package.json",
+		"pnpm-lock.yaml",
+		"tsconfig.json",
+		"pnpm-workspace.yaml"
+	],
+	"concurrency": "16",
+	"tasks": {
+		"build": {
+			"dependsOn": ["^build"],
+			"outputs": [
+				"dist/**",
+				".next/**",
+				".next-dev/**",
+				".vercel/**",
+				".output/**",
+				".vinxi/**",
+				"out/**",
+				".source/**",
+				"openapi.json"
+			]
+		},
+		"dev": {
+			"persistent": true,
+			"cache": false
+		},
+		"lint": {},
+		"format": {
+			"cache": false
+		},
+		"test": {}
+	}
+}

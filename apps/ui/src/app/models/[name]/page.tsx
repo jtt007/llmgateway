@@ -1,0 +1,391 @@
+import {
+	AlertTriangle,
+	Play,
+	Zap,
+	Eye,
+	Wrench,
+	MessageSquare,
+	ImagePlus,
+	Braces,
+} from "lucide-react";
+import { notFound } from "next/navigation";
+
+import Footer from "@/components/landing/footer";
+import { Navbar } from "@/components/landing/navbar";
+import { CopyModelName } from "@/components/models/copy-model-name";
+import { ModelProviderCard } from "@/components/models/model-provider-card";
+import { Badge } from "@/lib/components/badge";
+import { Button } from "@/lib/components/button";
+import { getConfig } from "@/lib/config-server";
+
+import {
+	models as modelDefinitions,
+	providers as providerDefinitions,
+	type StabilityLevel,
+	type ModelDefinition,
+} from "@llmgateway/models";
+
+import type { Metadata } from "next";
+
+interface PageProps {
+	params: Promise<{ name: string }>;
+}
+
+export default async function ModelPage({ params }: PageProps) {
+	const config = getConfig();
+	const { name } = await params;
+	const decodedName = decodeURIComponent(name);
+
+	const modelDef = modelDefinitions.find(
+		(m) => m.id === decodedName,
+	) as ModelDefinition;
+
+	if (!modelDef) {
+		notFound();
+	}
+
+	const getStabilityBadgeProps = (stability?: StabilityLevel) => {
+		switch (stability) {
+			case "beta":
+				return {
+					variant: "secondary" as const,
+					color: "text-blue-600",
+					label: "BETA",
+				};
+			case "unstable":
+				return {
+					variant: "destructive" as const,
+					color: "text-red-600",
+					label: "UNSTABLE",
+				};
+			case "experimental":
+				return {
+					variant: "destructive" as const,
+					color: "text-orange-600",
+					label: "EXPERIMENTAL",
+				};
+			default:
+				return null;
+		}
+	};
+
+	const shouldShowStabilityWarning = (stability?: StabilityLevel) => {
+		return stability && ["unstable", "experimental"].includes(stability);
+	};
+
+	const modelProviders = modelDef.providers.map((provider) => {
+		const providerInfo = providerDefinitions.find(
+			(p) => p.id === provider.providerId,
+		);
+		return {
+			...provider,
+			providerInfo,
+		};
+	});
+
+	return (
+		<>
+			<Navbar />
+			<div className="min-h-screen bg-background pt-24 md:pt-32 pb-16">
+				<div className="container mx-auto px-4 py-8">
+					<div className="mb-8">
+						<div className="flex items-center gap-3 mb-2 flex-wrap">
+							<h1 className="text-3xl md:text-4xl font-bold tracking-tight">
+								{modelDef.name}
+							</h1>
+							{shouldShowStabilityWarning(modelDef.stability) && (
+								<AlertTriangle className="h-6 w-6 md:h-8 md:w-8 text-orange-500" />
+							)}
+						</div>
+						{modelDef.description && (
+							<p className="text-muted-foreground mb-4">
+								{modelDef.description}
+							</p>
+						)}
+						<div className="flex flex-wrap items-center gap-2 md:gap-3 mb-4">
+							<CopyModelName modelName={decodedName} />
+							{(() => {
+								const stabilityProps = getStabilityBadgeProps(
+									modelDef.stability,
+								);
+								return stabilityProps ? (
+									<Badge
+										variant={stabilityProps.variant}
+										className="text-xs md:text-sm px-2 md:px-3 py-1"
+									>
+										{stabilityProps.label}
+									</Badge>
+								) : (
+									<Badge
+										variant="outline"
+										className="text-xs md:text-sm px-2 md:px-3 py-1"
+									>
+										STABLE
+									</Badge>
+								);
+							})()}
+
+							<a
+								href={`${config.playgroundUrl}?model=${encodeURIComponent(`${modelDef.providers[0]?.providerId}/${modelDef.id}`)}`}
+								target="_blank"
+								rel="noopener noreferrer"
+							>
+								<Button variant="outline" size="sm" className="gap-2">
+									<Play className="h-3 w-3" />
+									Try in Playground
+								</Button>
+							</a>
+						</div>
+
+						<div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3 text-sm text-muted-foreground mb-4">
+							<div>
+								{Math.max(
+									...modelProviders.map((p) => p.contextSize || 0),
+								).toLocaleString()}{" "}
+								context
+							</div>
+							<div>
+								Starting at{" "}
+								{(() => {
+									const inputPrices = modelProviders
+										.filter((p) => p.inputPrice)
+										.map((p) => ({
+											price:
+												p.inputPrice! * 1e6 * (p.discount ? 1 - p.discount : 1),
+											originalPrice: p.inputPrice! * 1e6,
+											discount: p.discount,
+										}));
+									if (inputPrices.length === 0) {
+										return "Free";
+									}
+									const minPrice = Math.min(...inputPrices.map((p) => p.price));
+									const minPriceItem = inputPrices.find(
+										(p) => p.price === minPrice,
+									);
+									return minPriceItem?.discount
+										? `$${minPrice.toFixed(2)}/M (${(minPriceItem.discount * 100).toFixed(0)}% off)`
+										: `$${minPrice.toFixed(2)}/M`;
+								})()}{" "}
+								input tokens
+							</div>
+							<div>
+								Starting at{" "}
+								{(() => {
+									const outputPrices = modelProviders
+										.filter((p) => p.outputPrice)
+										.map((p) => ({
+											price:
+												p.outputPrice! *
+												1e6 *
+												(p.discount ? 1 - p.discount : 1),
+											originalPrice: p.outputPrice! * 1e6,
+											discount: p.discount,
+										}));
+									if (outputPrices.length === 0) {
+										return "Free";
+									}
+									const minPrice = Math.min(
+										...outputPrices.map((p) => p.price),
+									);
+									const minPriceItem = outputPrices.find(
+										(p) => p.price === minPrice,
+									);
+									return minPriceItem?.discount
+										? `$${minPrice.toFixed(2)}/M (${(minPriceItem.discount * 100).toFixed(0)}% off)`
+										: `$${minPrice.toFixed(2)}/M`;
+								})()}{" "}
+								output tokens
+							</div>
+							{modelProviders.some((p) => p.imageOutputPrice) && (
+								<div>
+									Starting at{" "}
+									{(() => {
+										const imageOutputPrices = modelProviders
+											.filter((p) => p.imageOutputPrice)
+											.map((p) => ({
+												price:
+													p.imageOutputPrice! *
+													1e6 *
+													(p.discount ? 1 - p.discount : 1),
+												originalPrice: p.imageOutputPrice! * 1e6,
+												discount: p.discount,
+											}));
+										if (imageOutputPrices.length === 0) {
+											return "Free";
+										}
+										const minPrice = Math.min(
+											...imageOutputPrices.map((p) => p.price),
+										);
+										const minPriceItem = imageOutputPrices.find(
+											(p) => p.price === minPrice,
+										);
+										return minPriceItem?.discount
+											? `$${minPrice.toFixed(2)}/M (${(minPriceItem.discount * 100).toFixed(0)}% off)`
+											: `$${minPrice.toFixed(2)}/M`;
+									})()}{" "}
+									image output tokens
+								</div>
+							)}
+						</div>
+
+						{/* Capabilities (using same icons as /models) */}
+						<div className="flex flex-wrap items-center gap-4 mb-6">
+							{(() => {
+								const items: Array<{
+									key: string;
+									icon: any;
+									label: string;
+									color: string;
+								}> = [];
+								const hasStreaming = modelProviders.some((p) => p.streaming);
+								const hasVision = modelProviders.some((p) => p.vision);
+								const hasTools = modelProviders.some((p) => p.tools);
+								const hasReasoning = modelProviders.some((p) => p.reasoning);
+								const hasJsonOutput = modelProviders.some((p) => p.jsonOutput);
+								const hasImageGen = Array.isArray((modelDef as any)?.output)
+									? ((modelDef as any).output as string[]).includes("image")
+									: false;
+
+								if (hasStreaming) {
+									items.push({
+										key: "streaming",
+										icon: Zap,
+										label: "Streaming",
+										color: "text-blue-500",
+									});
+								}
+								if (hasVision) {
+									items.push({
+										key: "vision",
+										icon: Eye,
+										label: "Vision",
+										color: "text-green-500",
+									});
+								}
+								if (hasTools) {
+									items.push({
+										key: "tools",
+										icon: Wrench,
+										label: "Tools",
+										color: "text-purple-500",
+									});
+								}
+								if (hasReasoning) {
+									items.push({
+										key: "reasoning",
+										icon: MessageSquare,
+										label: "Reasoning",
+										color: "text-orange-500",
+									});
+								}
+								if (hasJsonOutput) {
+									items.push({
+										key: "jsonOutput",
+										icon: Braces,
+										label: "JSON Output",
+										color: "text-cyan-500",
+									});
+								}
+								if (hasImageGen) {
+									items.push({
+										key: "image",
+										icon: ImagePlus,
+										label: "Image Generation",
+										color: "text-pink-500",
+									});
+								}
+
+								return items.map(({ key, icon: Icon, label, color }) => (
+									<div
+										key={key}
+										className="inline-flex items-center gap-2 text-sm text-foreground"
+									>
+										<Icon className={`h-4 w-4 ${color}`} />
+										<span className="text-muted-foreground">{label}</span>
+									</div>
+								));
+							})()}
+						</div>
+					</div>
+
+					<div className="mb-8">
+						<div className="flex flex-col md:flex-row md:items-center md:justify-between mb-6 gap-2">
+							<div>
+								<h2 className="text-xl md:text-2xl font-semibold mb-2">
+									Providers for {modelDef.name}
+								</h2>
+								<p className="text-muted-foreground">
+									LLM Gateway routes requests to the best providers that are
+									able to handle your prompt size and parameters.
+								</p>
+							</div>
+						</div>
+
+						<div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
+							{modelProviders.map((provider) => (
+								<ModelProviderCard
+									key={provider.providerId}
+									provider={provider}
+									modelName={decodedName}
+									modelStability={modelDef.stability}
+								/>
+							))}
+						</div>
+					</div>
+				</div>
+			</div>
+			<Footer />
+		</>
+	);
+}
+
+export async function generateStaticParams() {
+	return modelDefinitions.map((model) => ({
+		name: encodeURIComponent(model.id),
+	}));
+}
+
+export async function generateMetadata({
+	params,
+}: PageProps): Promise<Metadata> {
+	const { name } = await params;
+	const decodedName = decodeURIComponent(name);
+	const model = modelDefinitions.find((m) => m.id === decodedName) as
+		| ModelDefinition
+		| undefined;
+
+	if (!model) {
+		return {};
+	}
+
+	const title = `${model.name || model.id} – AI Model on LLM Gateway`;
+	const description =
+		model.description ||
+		`Details, pricing, and capabilities for ${model.name || model.id} on LLM Gateway.`;
+
+	const ogImageUrl = `/models/${encodeURIComponent(decodedName)}/opengraph-image`;
+
+	return {
+		title,
+		description,
+		openGraph: {
+			title,
+			description,
+			type: "website",
+			images: [
+				{
+					url: ogImageUrl,
+					width: 1200,
+					height: 630,
+					alt: `${model.name || model.id} model card`,
+				},
+			],
+		},
+		twitter: {
+			card: "summary_large_image",
+			title,
+			description,
+			images: [ogImageUrl],
+		},
+	};
+}
